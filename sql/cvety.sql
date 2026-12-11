@@ -70,12 +70,12 @@ CREATE TABLE tovary (
     id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     nazvanie text NOT NULL UNIQUE,
     kategoriya_id integer NOT NULL REFERENCES kategorii(id),
-    cena numeric(10,2) NOT NULL CHECK (cena > 0),
     vremya_sborki_min integer NOT NULL CHECK (vremya_sborki_min BETWEEN 1 AND 480)
 );
 CREATE TABLE assortiment (
     magazin_id integer NOT NULL REFERENCES magaziny(id),
     tovar_id integer NOT NULL REFERENCES tovary(id),
+    cena numeric(10,2) NOT NULL CHECK (cena > 0),
     v_prodazhe boolean NOT NULL DEFAULT true,
     PRIMARY KEY (magazin_id, tovar_id)
 );
@@ -126,11 +126,22 @@ CREATE TABLE zakazy (
     adres_dostavki text,
     pozhelaniya text NOT NULL DEFAULT '',
     zavershen_v timestamptz,
+    nachalo_sborki timestamptz,
+    okonchanie_sborki timestamptz,
+    CHECK (nachalo_sborki IS NULL OR nachalo_sborki >= data_zakaza),
+    CHECK (okonchanie_sborki IS NULL OR
+           (nachalo_sborki IS NOT NULL AND okonchanie_sborki >= nachalo_sborki)),
     CONSTRAINT zakazy_zavershenie_po_vremeni CHECK (zavershen_v IS NULL OR zavershen_v >= data_zakaza),
     CHECK (data_polucheniya >= data_zakaza),
     CHECK ((sposob_polucheniya = 'Самовывоз' AND adres_dostavki IS NULL)
         OR (sposob_polucheniya = 'Доставка' AND adres_dostavki IS NOT NULL AND btrim(adres_dostavki) <> ''))
 );
+CREATE TABLE ocenki_klientov (
+    zakaz_id integer PRIMARY KEY REFERENCES zakazy(id),
+    ocenka integer NOT NULL CHECK (ocenka BETWEEN 1 AND 5),
+    data_ocenki timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
 CREATE TABLE pozicii_zakaza (
     zakaz_id integer NOT NULL REFERENCES zakazy(id),
     tovar_id integer NOT NULL REFERENCES tovary(id),
@@ -372,9 +383,9 @@ FROM (VALUES (1,'Флорист',1),(2,'Менеджер',1),(3,'Продаве�
 ORDER BY n;
 INSERT INTO mesta_raboty VALUES (1,1),(1,2),(2,1),(2,3),(3,1),(4,2),(4,3),(5,3),(6,4),(6,5),(7,4),(8,5),(7,5),(9,6),(10,6);
 INSERT INTO kategorii(nazvanie) VALUES ('Монобукеты'),('Авторские букеты'),('Свадебные букеты'),('Композиции');
-INSERT INTO tovary(nazvanie,kategoriya_id,cena,vremya_sborki_min)
+INSERT INTO tovary(nazvanie,kategoriya_id,vremya_sborki_min)
 SELECT (ARRAY['Монобукет','Авторский букет','Свадебный букет','Композиция'])[k] || ' «' || n || '»',
-       k, 1600 + k*650 + ord*75, 10 + k*10 + (ord%4)*5
+       k, 10 + k*10 + (ord%4)*5
 FROM generate_series(1,4) k
 CROSS JOIN unnest(ARRAY['Нежное утро','Тёплый октябрь','Белое облако','Розовый рассвет','Солнечный день',
  'Лесная прогулка','Тихий вечер','Первая встреча','Летний сад','Осенняя акварель',
@@ -382,8 +393,9 @@ CROSS JOIN unnest(ARRAY['Нежное утро','Тёплый октябрь','�
  'Сиреневый туман','Алый бархат','Северное сияние','Садовая история','Утренний иней',
  'Персиковый чай','Малиновый звон','Золотой лист','Морской бриз','Тёплая встреча']) WITH ORDINALITY AS names(n,ord)
 ORDER BY k,ord;
-INSERT INTO assortiment(magazin_id,tovar_id)
-SELECT m.id,t.id FROM magaziny m CROSS JOIN tovary t WHERE (t.id+m.id)%5<>0;
+INSERT INTO assortiment(magazin_id,tovar_id,cena)
+SELECT m.id,t.id,1600 + t.kategoriya_id*650 + ((t.id-1)%25+1)*75
+FROM magaziny m CROSS JOIN tovary t WHERE (t.id+m.id)%5<>0;
 INSERT INTO materialy(nazvanie,vid,edinica)
 SELECT n || ' ' || h || ' см','Цветы','шт.'
 FROM unnest(ARRAY['Роза белая','Роза красная','Роза розовая','Роза персиковая','Роза кустовая белая',
@@ -462,17 +474,22 @@ SELECT (n - 1) % 110 + 1, magazin_id, oformlen,
        CASE WHEN status = 'Завершён' THEN oformlen + interval '4 hours 15 minutes' END
 FROM zakazy_dlya_zagruzki ORDER BY n;
 
+UPDATE zakazy
+SET nachalo_sborki = data_zakaza + interval '15 minutes',
+    okonchanie_sborki = CASE WHEN status IN ('Готов','Завершён')
+                            THEN data_zakaza + interval '1 hour' END
+WHERE status IN ('В сборке','Готов','Завершён');
+
 INSERT INTO pozicii_zakaza(zakaz_id,tovar_id,kolichestvo,cena_prodazhi)
-SELECT z.id, a.tovar_id, 1 + (z.id + a.tovar_id) % 3, t.cena
+SELECT z.id, a.tovar_id, 1 + (z.id + a.tovar_id) % 3, a.cena
 FROM zakazy z
 CROSS JOIN LATERAL (
-    SELECT tovar_id
+    SELECT tovar_id, cena
     FROM assortiment
     WHERE magazin_id = z.magazin_id AND v_prodazhe
     ORDER BY tovar_id < z.id, tovar_id
     LIMIT 1 + z.id % 3
-) a
-JOIN tovary t ON t.id = a.tovar_id;
+) a;
 
 INSERT INTO klienty_magaziny(klient_id,magazin_id)
 SELECT DISTINCT klient_id,magazin_id FROM zakazy;
@@ -526,7 +543,7 @@ BEGIN
 END;
 $$;
 SET LOCAL search_path = pg_catalog, public;
-ALTER TABLE public.tovary ADD CONSTRAINT tovary_konechnaya_cena CHECK (cena <> 'NaN');
+ALTER TABLE public.assortiment ADD CONSTRAINT assortiment_konechnaya_cena CHECK (cena <> 'NaN');
 ALTER TABLE public.sostav ADD CONSTRAINT sostav_konechnoe_kolichestvo CHECK (kolichestvo <> 'NaN');
 ALTER TABLE public.partii ADD CONSTRAINT partii_konechnye_chisla
     CHECK (ostatok <> 'NaN' AND cena_zakupki <> 'NaN');
@@ -548,7 +565,7 @@ GRANT SELECT ON public.goroda, public.magaziny, public.kategorii, public.tovary,
 GRANT SELECT ON public.materialy, public.postavshiki, public.sostav, public.partii TO cvety_menedzher, cvety_florist;
 GRANT SELECT ON public.zakazy, public.klienty, public.klienty_magaziny TO cvety_menedzher, cvety_prodavec;
 GRANT SELECT ON public.pozicii_zakaza TO cvety_menedzher, cvety_prodavec, cvety_florist;
-GRANT SELECT (id, magazin_id, data_zakaza, data_polucheniya, status, pozhelaniya, zavershen_v)
+GRANT SELECT (id, magazin_id, data_zakaza, data_polucheniya, status, pozhelaniya, zavershen_v, nachalo_sborki, okonchanie_sborki)
     ON public.zakazy TO cvety_florist;
 GRANT SELECT ON public.mesta_raboty, public.sotrudniki_zakazy, public.spisaniya TO cvety_menedzher;
 GRANT SELECT (id, fio, dolzhnost) ON public.sotrudniki TO cvety_menedzher;
@@ -557,6 +574,7 @@ GRANT INSERT, UPDATE, DELETE ON public.goroda, public.magaziny, public.sotrudnik
     public.mesta_raboty, public.kategorii, public.tovary, public.assortiment,
     public.materialy, public.postavshiki, public.sostav TO cvety_admin;
 GRANT UPDATE (fio, telefon) ON public.klienty TO cvety_admin;
+GRANT INSERT, UPDATE, DELETE ON public.ocenki_klientov TO cvety_admin;
 GRANT USAGE ON SEQUENCE public.goroda_id_seq, public.magaziny_id_seq, public.sotrudniki_id_seq,
     public.kategorii_id_seq, public.tovary_id_seq, public.materialy_id_seq,
     public.postavshiki_id_seq TO cvety_admin;
@@ -573,7 +591,7 @@ GRANT INSERT ON public.klienty, public.klienty_magaziny, public.partii, public.s
 GRANT UPDATE (ostatok, goden_do) ON public.partii TO cvety_internal;
 GRANT UPDATE (status) ON public.zayavki_na_zakupku TO cvety_internal;
 GRANT INSERT, DELETE ON public.zakazy, public.pozicii_zakaza, public.sotrudniki_zakazy TO cvety_internal;
-GRANT UPDATE (magazin_id, data_polucheniya, sposob_polucheniya, adres_dostavki, pozhelaniya, status, zavershen_v)
+GRANT UPDATE (magazin_id, data_polucheniya, sposob_polucheniya, adres_dostavki, pozhelaniya, status, zavershen_v, nachalo_sborki, okonchanie_sborki)
     ON public.zakazy TO cvety_internal;
 GRANT UPDATE (tovar_id, kolichestvo) ON public.pozicii_zakaza TO cvety_internal;
 GRANT USAGE ON SEQUENCE public.klienty_id_seq, public.partii_id_seq, public.spisaniya_id_seq,
@@ -619,13 +637,13 @@ DECLARE
     imya text;
 BEGIN
     FOREACH imya IN ARRAY ARRAY['magaziny','sotrudniki','mesta_raboty','assortiment','partii','zakazy',
-        'pozicii_zakaza','klienty','klienty_magaziny','sotrudniki_zakazy','spisaniya','zayavki_na_zakupku']
+        'pozicii_zakaza','klienty','klienty_magaziny','sotrudniki_zakazy','spisaniya','zayavki_na_zakupku','ocenki_klientov']
     LOOP
         EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', imya);
         EXECUTE format('CREATE POLICY setevoye_chtenie ON public.%I FOR SELECT TO cvety_admin, cvety_analitik USING (true)', imya);
         EXECUTE format('CREATE POLICY vnutrennie_operacii ON public.%I TO cvety_internal USING (true) WITH CHECK (true)', imya);
     END LOOP;
-    FOREACH imya IN ARRAY ARRAY['magaziny','sotrudniki','mesta_raboty','assortiment','klienty']
+    FOREACH imya IN ARRAY ARRAY['magaziny','sotrudniki','mesta_raboty','assortiment','klienty','ocenki_klientov']
     LOOP
         EXECUTE format('CREATE POLICY upravlenie_spravochnikom ON public.%I TO cvety_admin USING (true) WITH CHECK (true)', imya);
     END LOOP;
@@ -780,9 +798,11 @@ BEGIN
     UPDATE public.pozicii_zakaza SET kolichestvo = p_kolichestvo
     WHERE zakaz_id = p_zakaz AND tovar_id = p_tovar;
     IF NOT FOUND THEN
-        SELECT cena INTO cena_tovara FROM public.tovary WHERE id = p_tovar;
+        SELECT a.cena INTO cena_tovara
+        FROM public.assortiment a JOIN public.zakazy z ON z.magazin_id = a.magazin_id
+        WHERE z.id = p_zakaz AND a.tovar_id = p_tovar;
         IF NOT FOUND THEN
-            RAISE EXCEPTION 'Товар не найден' USING ERRCODE = '23503';
+            RAISE EXCEPTION 'Товар отсутствует в ассортименте магазина заказа' USING ERRCODE = '23503';
         END IF;
         INSERT INTO public.pozicii_zakaza VALUES (p_zakaz, p_tovar, p_kolichestvo, cena_tovara);
     END IF;
@@ -919,6 +939,8 @@ BEGIN
         RAISE EXCEPTION 'Переход статуса не разрешён' USING ERRCODE = '23514';
     END IF;
     UPDATE public.zakazy SET status = p_status,
+        nachalo_sborki = CASE WHEN p_status = 'В сборке' THEN clock_timestamp() ELSE nachalo_sborki END,
+        okonchanie_sborki = CASE WHEN p_status = 'Готов' THEN clock_timestamp() ELSE okonchanie_sborki END,
         zavershen_v = CASE WHEN p_status = 'Завершён' THEN clock_timestamp() ELSE zavershen_v END
     WHERE id = p_zakaz;
 END;

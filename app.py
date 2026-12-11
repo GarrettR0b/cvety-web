@@ -321,7 +321,7 @@ def assortment():
     category = request.args.get("category", type=int)
     available = request.args.get("available") == "1"
     products = rows("""SELECT m.nazvanie AS shop, t.nazvanie AS product, k.nazvanie AS category,
-                              t.cena, d.dostupen
+                              a.cena, d.dostupen
                        FROM public.assortiment a JOIN public.magaziny m ON m.id = a.magazin_id
                        JOIN public.tovary t ON t.id = a.tovar_id
                        JOIN public.kategorii k ON k.id = t.kategoriya_id
