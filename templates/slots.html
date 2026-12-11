@@ -1,0 +1,22 @@
+{% extends 'base.html' %}
+{% from 'fields.html' import csrf, shop_picker with context %}
+{% block title %}Расписание{% endblock %}
+{% block content %}
+<h1 class="page-head">Расписание доставки</h1>
+<section class="panel">
+  <h2>Добавить или изменить слот</h2>
+  <form method="post" class="filters">
+    {{ csrf() }}{{ shop_picker(stores) }}
+    <label>Дата и время <small>по Москве</small><input name="when" type="datetime-local" required></label>
+    <label>Мест сборки<input name="assembly" type="number" min="0" max="1000" required></label>
+    <label>Мест у курьеров<input name="couriers" type="number" min="0" max="1000" required></label>
+    <button>Сохранить</button>
+  </form>
+</section>
+<section class="panel"><h2>Будущие слоты</h2>
+<div class="table-wrap"><table><thead><tr><th>Дата и время</th><th>Магазин</th><th>Мест сборки</th><th>Мест у курьеров</th><th>Забронировано</th><th>Свободно</th></tr></thead>
+<tbody>{% for d in schedule %}
+  <tr><td>{{ d.nachalo|moment }}</td><td>{{ d.magazin }}</td><td>{{ d.mest_sborki }}</td><td>{{ d.mest_kurerov }}</td>
+  <td>{{ d.zanyato }}</td><td>{{ [0, ([d.mest_sborki, d.mest_kurerov]|min) - d.zanyato]|max }}</td></tr>
+{% else %}<tr><td colspan="6">Расписание пока пустое.</td></tr>{% endfor %}</tbody></table></div></section>
+{% endblock %}

@@ -1,0 +1,21 @@
+{% extends 'base.html' %}
+{% block title %}Отчёты{% endblock %}
+{% block content %}
+<h1 class="page-head">Отчёты</h1>
+<div class="stats">
+  <section class="panel"><h2>Завершённые заказы</h2><strong>{{ network.zakazov }}</strong></section>
+  <section class="panel"><h2>Выручка сети</h2><strong>{{ network.vyruchka|money }}</strong></section>
+</div>
+<section class="panel"><h2>Магазины</h2><div class="table-wrap">
+  <table><thead><tr><th>Магазин</th><th>Город</th><th>Заказов</th><th>Выручка</th></tr></thead>
+  <tbody>{% for m in stores %}<tr><td>{{ m.magazin }}</td><td>{{ m.gorod }}</td><td>{{ m.zakazov }}</td><td>{{ m.vyruchka|money }}</td></tr>{% endfor %}</tbody></table>
+</div></section>
+<section class="panel"><h2>Товары</h2><div class="table-wrap">
+  <table><thead><tr><th>Товар</th><th>Категория</th><th>Продано</th><th>Выручка</th></tr></thead>
+  <tbody>{% for p in products %}<tr><td>{{ p.tovar }}</td><td>{{ p.kategoriya }}</td><td>{{ p.prodano }}</td><td>{{ p.vyruchka|money }}</td></tr>{% endfor %}</tbody></table>
+</div></section>
+<section class="panel"><h2>Сотрудники</h2><div class="table-wrap">
+  <table><thead><tr><th>Сотрудник</th><th>Должность</th><th>Завершено</th><th>В работе</th></tr></thead>
+  <tbody>{% for s in staff %}<tr><td>{{ s.fio }}</td><td>{{ s.dolzhnost }}</td><td>{{ s.zaversheno }}</td><td>{{ s.v_rabote }}</td></tr>{% endfor %}</tbody></table>
+</div></section>
+{% endblock %}

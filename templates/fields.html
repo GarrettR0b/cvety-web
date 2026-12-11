@@ -1,0 +1,7 @@
+{% macro csrf() -%}<input type="hidden" name="csrf" value="{{ session.csrf }}">{%- endmacro %}
+{% macro options(items, selected=none) -%}
+{% for item in items %}<option value="{{ item.id }}" {% if item.id == selected %}selected{% endif %}>{{ item.nazvanie }}</option>{% endfor %}
+{%- endmacro %}
+{% macro shop_picker(stores, selected=none) -%}
+<label>Магазин<select name="store" required>{{ options(stores, selected) }}</select></label>
+{%- endmacro %}

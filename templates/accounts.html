@@ -1,0 +1,17 @@
+{% extends 'base.html' %}
+{% from 'fields.html' import csrf with context %}
+{% block title %}Пользователи{% endblock %}
+{% block content %}
+<h1 class="page-head">Пользователи</h1>
+<section class="panel">
+  <form method="post" class="form-grid account-form">
+    {{ csrf() }}
+    <label>Логин <small>префикс cvety_user_ добавится автоматически</small><input name="username" maxlength="30" minlength="2" pattern="[a-z0-9_]+" autocomplete="off" required></label>
+    <label>Пароль <small>минимум 10 символов</small><input name="password" type="password" minlength="10" maxlength="128" autocomplete="new-password" required></label>
+    <label>Роль<select name="role" required>{% for key, title in roles.items() if key != 'cvety_admin' %}<option value="{{ key }}">{{ title }}</option>{% endfor %}</select></label>
+    <label>Сотрудник<select name="employee"><option value="">Без привязки (только для аналитика)</option>
+      {% for s in employees %}<option value="{{ s.id }}">{{ s.fio }} · {{ s.dolzhnost }}</option>{% endfor %}</select></label>
+    <div><button>Создать учётную запись</button></div>
+  </form>
+</section>
+{% endblock %}

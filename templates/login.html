@@ -1,0 +1,15 @@
+{% extends 'base.html' %}
+{% from 'fields.html' import csrf with context %}
+{% block title %}Вход{% endblock %}
+{% block content %}
+<section class="panel">
+  <h1>Вход в систему</h1>
+  <p class="muted">Используйте логин и пароль PostgreSQL.</p>
+  <form method="post" class="form-grid one">
+    {{ csrf() }}
+    <label>Логин<input name="username" autocomplete="username" maxlength="63" required autofocus></label>
+    <label>Пароль<input name="password" type="password" autocomplete="current-password" maxlength="1024" required></label>
+    <div><button>Войти</button></div>
+  </form>
+</section>
+{% endblock %}

@@ -1,0 +1,50 @@
+{% extends 'base.html' %}
+{% from 'fields.html' import csrf, options, shop_picker with context %}
+{% block title %}Доставка{% endblock %}
+{% block content %}
+<h1 class="page-head">Доставка</h1>
+<form method="post" class="delivery-layout">
+  {{ csrf() }}
+  <div>
+    <section class="panel">
+      <div class="form-grid one">
+        {{ shop_picker(stores, store) }}
+        <label>Товар<select name="product" required>{{ options(products, product) }}</select></label>
+        <label>Желаемое время <small>по Москве</small><input type="datetime-local" name="when" value="{{ when }}" required></label>
+        <label>Количество<input type="number" name="amount" value="{{ contact.amount or 1 }}" min="1" required></label>
+      </div>
+      <button class="button-space" formnovalidate>Проверить время</button>
+    </section>
+    <section class="panel">
+      <h2>Данные клиента</h2>
+      <div class="form-grid one">
+        <label>Имя<input name="client" value="{{ contact.client }}" maxlength="180" required></label>
+        <label>Телефон<input type="tel" name="phone" value="{{ contact.phone }}" maxlength="12" placeholder="+7XXXXXXXXXX" required></label>
+        <label>Адрес доставки<input name="address" value="{{ contact.address }}" maxlength="180" required></label>
+      </div>
+    </section>
+  </div>
+  <section class="panel">
+    <h2>Варианты доставки</h2>
+    {% if variants %}
+      {% for v in variants %}
+      <article class="option {% if v.sostoyanie != 'Свободно' %}blocked{% endif %}">
+        <div class="option-head"><span class="tag {% if v.sostoyanie != 'Свободно' %}unavailable{% endif %}">{{ v.vid }}</span>
+          <strong>{{ v.nachalo|moment }}</strong></div>
+        <div class="option-body">
+          <div><strong>{{ v.magazin }}</strong><div class="muted">{{ v.adres }}</div></div>
+          {% if v.mozhno_oformit %}<button name="slot" value="{{ v.slot_id }}">Оформить</button>
+          {% elif v.sostoyanie == 'Свободно' %}<span class="muted referral">Оформление в этом магазине</span>{% endif %}
+        </div>
+        {% if v.sostoyanie != 'Свободно' %}<p class="reason">{{ v.sostoyanie }}</p>{% endif %}
+      </article>
+      {% endfor %}
+      {% if variants|length == 1 and not variants[0].mozhno_oformit %}
+        <p class="muted">На ближайшие семь дней подходящих вариантов нет.</p>
+      {% endif %}
+    {% else %}
+      <p class="muted">Укажите желаемое время и нажмите «Проверить время».</p>
+    {% endif %}
+  </section>
+</form>
+{% endblock %}

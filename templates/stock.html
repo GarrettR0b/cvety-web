@@ -1,0 +1,59 @@
+{% extends 'base.html' %}
+{% from 'fields.html' import csrf, options, shop_picker with context %}
+{% block title %}Склад{% endblock %}
+{% block content %}
+<h1 class="page-head">Склад</h1>
+<div class="actions">
+{% if can_stock %}
+<details class="panel"><summary>Принять новую партию</summary>
+  <form method="post" class="form-grid">
+    {{ csrf() }}<input type="hidden" name="action" value="receive">{{ shop_picker(stores) }}
+    <label>Материал<select name="material" required>{{ options(materials) }}</select></label>
+    <label>Поставщик<select name="supplier" required>{{ options(suppliers) }}</select></label>
+    <label>Номер партии<input name="lot" required></label>
+    <label>Дата поступления<input name="arrived" type="date" required></label>
+    <label>Годен до<input name="expires" type="date"></label>
+    <label>Количество<input name="amount" inputmode="decimal" required></label>
+    <label>Цена за единицу<input name="price" inputmode="decimal" required></label>
+    <div><button>Принять партию</button></div>
+  </form></details>
+<details class="panel"><summary>Изменить срок или списать остаток</summary>
+  <form method="post" class="form-grid">
+    {{ csrf() }}<input type="hidden" name="action" value="expires">
+    <label>Номер записи партии<input name="lot" type="number" min="1" required></label>
+    <label>Годен до<input name="expires" type="date"></label>
+    <div><button>Сохранить срок</button></div>
+  </form>
+  <form method="post" class="form-grid">
+    {{ csrf() }}<input type="hidden" name="action" value="writeoff">
+    <label>Номер записи партии<input name="lot" type="number" min="1" required></label>
+    <label>Количество<input name="amount" inputmode="decimal" required></label>
+    <label>Причина<select name="reason"><option>Брак</option><option>Просрочка</option></select></label>
+    <div><button>Списать</button></div>
+  </form></details>
+{% endif %}
+<details class="panel"><summary>Создать заявку на закупку</summary>
+  <form method="post" class="form-grid">
+    {{ csrf() }}<input type="hidden" name="action" value="request">{{ shop_picker(stores) }}
+    <label>Материал<select name="material" required>{{ options(materials) }}</select></label>
+    <label>Количество<input name="amount" inputmode="decimal" required></label>
+    <div><button>Создать заявку</button></div>
+  </form></details>
+</div>
+<section class="panel"><h2>Заявки на закупку</h2>
+  <div class="table-wrap"><table><thead><tr><th>№</th><th>Магазин</th><th>Материал</th><th>Количество</th><th>Статус</th>{% if can_stock %}<th>Обработка</th>{% endif %}</tr></thead>
+  <tbody>{% for p in purchases %}<tr><td>{{ p.id }}</td><td>{{ p.shop }}</td><td>{{ p.material }}</td><td>{{ p.kolichestvo }}</td><td>{{ p.status }}</td>
+  {% if can_stock %}<td>{% if p.status in ('Новая', 'Одобрена') %}
+    <form method="post" class="line">{{ csrf() }}<input type="hidden" name="action" value="process"><input type="hidden" name="purchase" value="{{ p.id }}">
+    {% if p.status == 'Новая' %}<button class="secondary compact" name="status" value="Одобрена">Одобрить</button><button class="secondary compact" name="status" value="Отклонена">Отклонить</button>
+    {% else %}<button class="secondary compact" name="status" value="Выполнена">Выполнить</button>{% endif %}
+    </form>{% endif %}</td>{% endif %}</tr>
+  {% else %}<tr><td colspan="{{ 6 if can_stock else 5 }}">Заявок пока нет.</td></tr>{% endfor %}</tbody></table></div>
+</section>
+<section class="panel"><h2>Партии</h2>
+  <div class="table-wrap"><table><thead><tr><th>№</th><th>Партия</th><th>Магазин</th><th>Материал</th><th>Остаток</th><th>Годен до</th><th>Состояние</th></tr></thead>
+  <tbody>{% for p in lots %}<tr><td>{{ p.id }}</td><td>{{ p.nomer_partii }}</td><td>{{ p.shop }}</td><td>{{ p.material }}</td><td>{{ p.ostatok }}</td>
+  <td>{{ p.goden_do.strftime('%d.%m.%Y') if p.goden_do else '—' }}</td><td><span class="tag {% if p.state == 'Просрочена' %}unavailable{% endif %}">{{ p.state }}</span></td></tr>
+  {% else %}<tr><td colspan="7">Партий пока нет.</td></tr>{% endfor %}</tbody></table></div>
+</section>
+{% endblock %}
